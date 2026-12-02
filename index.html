@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Dodger TG</title>
+    <!-- Официальный скрипт Telegram Web App -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0d0d12;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            user-select: none;
+        }
+        #top-bar {
+            width: 100%;
+            max-width: 450px;
+            padding: 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(22, 22, 34, 0.9);
+            border-bottom: 1px solid #2a2a3d;
+            z-index: 10;
+        }
+        .stat-group {
+            display: flex;
+            gap: 15px;
+            font-size: 15px;
+            font-weight: bold;
+        }
+        .score-box { color: #00ffcc; }
+        .coins-box { color: #ffd700; }
+        .controls-group {
+            display: flex;
+            gap: 8px;
+        }
+        button {
+            background: #252538;
+            color: #fff;
+            border: 1px solid #3e3e5e;
+            border-radius: 8px;
+            padding: 6px 12px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        button:active {
+            transform: scale(0.95);
+        }
+        #shop-btn {
+            border-color: #ffd700;
+            color: #ffd700;
+        }
+        #game-container {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            max-width: 450px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+        canvas {
+            background-color: #13131d;
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        /* Модальное окно магазина */
+        #shop-modal {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(13, 13, 18, 0.95);
+            z-index: 20;
+            flex-direction: column;
+            padding: 20px;
+            overflow-y: auto;
+        }
+        .shop-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            border-bottom: 1px solid #2a2a3d;
+            padding-bottom: 10px;
+        }
+        .shop-header h2 {
+            margin: 0;
+            font-size: 20px;
+            color: #ffd700;
+        }
+        .skins-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+        .skin-card {
+            background: #1c1c2b;
+            border: 2px solid #2e2e46;
+            border-radius: 12px;
+            padding: 15px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+        .skin-card.equipped {
+            border-color: #00ffcc;
+            box-shadow: 0 0 12px rgba(0, 255, 204, 0.25);
+        }
+        .skin-preview {
+            width: 36px;
+            height: 36px;
+            margin-bottom: 10px;
+        }
+        .skin-name {
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        .skin-action {
+            width: 100%;
+            padding: 6px;
+            font-size: 13px;
+        }
+        .btn-buy { background: #ffd700; color: #000; border: none; }
+        .btn-equip { background: #2e2e46; color: #fff; }
+        .btn-equipped { background: #00ffcc; color: #000; border: none; }
+        
+        /* Стартовый экран и экран проигрыша */
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(13, 13, 18, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 15;
+        }
+        #overlay h1 {
+            margin: 0 0 10px 0;
+            font-size: 32px;
+            color: #00ffcc;
+            text-shadow: 0 0 15px rgba(0, 255, 204, 0.5);
+        }
+        #overlay p {
+            margin: 5px 0;
+            color: #ccc;
+            font-size: 16px;
+        }
+        #play-btn {
+            margin-top: 20px;
+            padding: 14px 36px;
+            font-size: 18px;
+            background: #00ffcc;
+            color: #0d0d12;
+            border: none;
+            border-radius: 30px;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.4);
+        }
+        #player-greeting {
+            font-size: 13px;
+            color: #8888a0;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="top-bar">
+        <div class="stat-group">
+            <div class="score-box">Счет: <span id="score">0</span></div>
+            <div class="coins-box">🪙 <span id="coins">0</span></div>
+        </div>
+        <div class="controls-group">
+            <button id="sound-btn" title="Звук">🔊</button>
+            <button id="shop-btn">🛒 Скины</button>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Стартовый экран / Экран проигрыша -->
+        <div id="overlay">
+            <div id="player-greeting">Привет, Игрок!</div>
+            <h1 id="overlay-title">NEON DODGER</h1>
+            <p id="overlay-subtitle">Уклоняйся от блоков и собирай 🪙</p>
+            <p id="best-score-text" style="color: #ff007f; font-weight: bold;">Рекорд: 0</p>
+            <button id="play-btn">ИГРАТЬ</button>
+        </div>
+
+        <!-- Магазин скинов -->
+        <div id="shop-modal">
+            <div class="shop-header">
+                <h2>Магазин скинов (🪙 <span id="shop-coins">0</span>)</h2>
+                <button id="close-shop-btn">✕</button>
+            </div>
+            <div class="skins-grid" id="skins-container"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP ---
+        const tg = window.Telegram?.WebApp;
+        if (tg) {
+            tg.ready();
+            tg.expand(); // Разворачиваем на весь экран в ТГ
+            if (tg.setHeaderColor) tg.setHeaderColor('#0d0d12');
+            if (tg.setBackgroundColor) tg.setBackgroundColor('#0d0d12');
+
+            const user = tg.initDataUnsafe?.user;
+            if (user && user.first_name) {
+                document.getElementById('player-greeting').textContent = `Привет, ${user.first_name}!`;
+            }
+        }
+
+        // Вибрация в Telegram
+        function triggerHaptic(type) {
+            if (!tg?.HapticFeedback) return;
+            if (type === 'light') tg.HapticFeedback.impactOccurred('light');
+            if (type === 'medium') tg.HapticFeedback.impactOccurred('medium');
+            if (type === 'error') tg.HapticFeedback.notificationOccurred('error');
+            if (type === 'success') tg.HapticFeedback.notificationOccurred('success');
+        }
+
+        // --- 2. СИНТЕЗАТОР ЗВУКА (WEB AUDIO API) ---
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            initAudio();
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'coin') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, now); // D5
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.1); // A5
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            } else if (type === 'explosion') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(30, now + 0.35);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            } else if (type === 'buy') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.setValueAtTime(659.25, now + 0.08);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+        }
+
+        document.getElementById('sound-btn').addEventListener('click', (e) => {
+            soundEnabled = !soundEnabled;
+            e.target.textContent = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) playSound('coin');
+        });
+
+        // --- 3. СОХРАНЕНИЯ И МАГАЗИН СКИНОВ ---
+        const SKINS = [
+            { id: 'cyan', name: 'Неон Стандарт', color: '#00ffcc', shape: 'square', price: 0 },
+            { id: 'gold', name: 'Золотой Слиток', color: '#ffd700', shape: 'square', price: 15 },
+            { id: 'purple', name: 'Кибер Сфера', color: '#bf00ff', shape: 'circle', price: 30 },
+            { id: 'emerald', name: 'Изумруд', color: '#00ff66', shape: 'diamond', price: 50 },
+            { id: 'fire', name: 'Плазма', color: '#ff5500', shape: 'triangle', price: 80 },
+            { id: 'white', name: 'Призрак', color: '#ffffff', shape: 'circle', price: 120 }
+        ];
+
+        let saveData = JSON.parse(localStorage.getItem('neonDodgerTG_v1')) || {
+            bestScore: 0,
+            coins: 0,
+            unlockedSkins: ['cyan'],
+            equippedSkin: 'cyan'
+        };
+
+        function saveProgress() {
+            localStorage.setItem('neonDodgerTG_v1', JSON.stringify(saveData));
+            updateUI();
+        }
+
+        function getCurrentSkin() {
+            return SKINS.find(s => s.id === saveData.equippedSkin) || SKINS[0];
+        }
+
+        function updateUI() {
+            document.getElementById('coins').textContent = saveData.coins;
+            document.getElementById('shop-coins').textContent = saveData.coins;
+            document.getElementById('best-score-text').textContent = `Рекорд: ${saveData.bestScore}`;
+        }
+
+        function renderShop() {
+            const container = document.getElementById('skins-container');
+            container.innerHTML = '';
+
+            SKINS.forEach(skin => {
+                const isUnlocked = saveData.unlockedSkins.includes(skin.id);
+                const isEquipped = saveData.equippedSkin === skin.id;
+
+                const card = document.createElement('div');
+                card.className = `skin-card ${isEquipped ? 'equipped' : ''}`;
+
+                // Превью формы
+                let borderRadius = '4px';
+                let transform = 'none';
+                if (skin.shape === 'circle') borderRadius = '50%';
+                if (skin.shape === 'diamond') transform = 'rotate(45deg) scale(0.8)';
+
+                const preview = `<div class="skin-preview" style="background:${skin.color}; box-shadow: 0 0 12px ${skin.color}; border-radius:${borderRadius}; transform:${transform};"></div>`;
+
+                let btnHTML = '';
+                if (isEquipped) {
+                    btnHTML = `<button class="skin-action btn-equipped" disabled>Выбрано</button>`;
+                } else if (isUnlocked) {
+                    btnHTML = `<button class="skin-action btn-equip" onclick="equipSkin('${skin.id}')">Надеть</button>`;
+                } else {
+                    btnHTML = `<button class="skin-action btn-buy" onclick="buySkin('${skin.id}')">Купить (${skin.price} 🪙)</button>`;
+                }
+
+                card.innerHTML = `${preview}<div class="skin-name">${skin.name}</div>${btnHTML}`;
+                container.appendChild(card);
+            });
+        }
+
+        window.buySkin = function(id) {
+            const skin = SKINS.find(s => s.id === id);
+            if (!skin || saveData.coins < skin.price) {
+                triggerHaptic('error');
+                alert('Недостаточно монет! Собирайте золотые сферы в игре.');
+                return;
+            }
+            saveData.coins -= skin.price;
+            saveData.unlockedSkins.push(id);
+            saveData.equippedSkin = id;
+            playSound('buy');
+            triggerHaptic('success');
+            saveProgress();
+            renderShop();
+        };
+
+        window.equipSkin = function(id) {
+            saveData.equippedSkin = id;
+            playSound('coin');
+            triggerHaptic('light');
+            saveProgress();
+            renderShop();
+        };
+
+        // Управление окном магазина
+        const shopModal = document.getElementById('shop-modal');
+        document.getElementById('shop-btn').addEventListener('click', () => {
+            if (isPlaying) return; // Открываем только в меню
+            renderShop();
+            shopModal.style.display = 'flex';
+        });
+        document.getElementById('close-shop-btn').addEventListener('click', () => {
+            shopModal.style.display = 'none';
+        });
+
+        // --- 4. ИГРОВОЙ ДВИЖОК ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('game-container');
+        const overlay = document.getElementById('overlay');
+
+        // Адаптивный размер канваса под экран смартфона/окна
+        function resizeCanvas() {
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            if (!isPlaying) {
+                player.x = canvas.width / 2 - player.width / 2;
+                player.y = canvas.height - 80;
+            }
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        let score = 0;
+        let gameSpeed = 4.5;
+        let isPlaying = false;
+        let frameCount = 0;
+
+        const player = {
+            x: 0,
+            y: 0,
+            width: 38,
+            height: 38,
+            speed: 7,
+            dx: 0
+        };
+
+        let enemies = [];
+        let bonuses = [];
+        let particles = [];
+
+        resizeCanvas();
+        updateUI();
+
+        // Управление: Клавиатура
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф') player.dx = -player.speed;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в') player.dx = player.speed;
+        });
+        document.addEventListener('keyup', (e) => {
+            if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D', 'ф', 'в'].includes(e.key)) player.dx = 0;
+        });
+
+        // Управление: Мышь и Сенсор (Touch) для смартфонов
+        function handlePointerMove(clientX) {
+            if (!isPlaying) return;
+            const rect = canvas.getBoundingClientRect();
+            const relX = clientX - rect.left;
+            player.x = relX - player.width / 2;
+            if (player.x < 0) player.x = 0;
+            if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+        }
+
+        canvas.addEventListener('mousemove', (e) => handlePointerMove(e.clientX));
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length > 0) handlePointerMove(e.touches[0].clientX);
+        }, { passive: false });
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) handlePointerMove(e.touches[0].clientX);
+        }, { passive: true });
+
+        function createParticles(x, y, color, count = 15) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 9,
+                    vy: (Math.random() - 0.5) * 9,
+                    size: Math.random() * 4 + 2,
+                    color,
+                    life: 1
+                });
+            }
+        }
+
+        function spawnObjects() {
+            const spawnRate = Math.max(14, Math.floor(42 - gameSpeed * 2));
+            if (frameCount % spawnRate === 0) {
+                const size = Math.random() * 26 + 24;
+                enemies.push({
+                    x: Math.random() * (canvas.width - size),
+                    y: -size,
+                    width: size,
+                    height: size,
+                    speed: gameSpeed + Math.random() * 2.2,
+                    color: '#ff0055'
+                });
+            }
+
+            if (frameCount % 110 === 0) {
+                bonuses.push({
+                    x: Math.random() * (canvas.width - 24) + 12,
+                    y: -20,
+                    radius: 11,
+                    speed: gameSpeed * 0.9,
+                    color: '#ffd700'
+                });
+            }
+        }
+
+        function checkCollision(r1, r2) {
+            // Небольшой отступ (4px) для более честного хитбокса
+            const pad = 4;
+            return (
+                r1.x + pad < r2.x + r2.width &&
+                r1.x + r1.width - pad > r2.x &&
+                r1.y + pad < r2.y + r2.height &&
+                r1.y + r1.height - pad > r2.y
+            );
+        }
+
+        function checkCircleCollision(rect, circle) {
+            const distX = Math.abs(circle.x - rect.x - rect.width / 2);
+            const distY = Math.abs(circle.y - rect.y - rect.height / 2);
+            if (distX > (rect.width / 2 + circle.radius) || distY > (rect.height / 2 + circle.radius)) return false;
+            if (distX <= (rect.width / 2) || distY <= (rect.height / 2)) return true;
+            const dx = distX - rect.width / 2;
+            const dy = distY - rect.height / 2;
+            return (dx * dx + dy * dy <= (circle.radius * circle.radius));
+        }
+
+        function update() {
+            if (!isPlaying) return;
+
+            frameCount++;
+            if (frameCount % 250 === 0) gameSpeed += 0.35;
+
+            player.x += player.dx;
+            if (player.x < 0) player.x = 0;
+            if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+
+            spawnObjects();
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                let e = enemies[i];
+                e.y += e.speed;
+
+                if (checkCollision(player, e)) {
+                    const skin = getCurrentSkin();
+                    createParticles(player.x + player.width / 2, player.y + player.height / 2, skin.color, 35);
+                    endGame();
+                    return;
+                }
+
+                if (e.y > canvas.height) {
+                    enemies.splice(i, 1);
+                    score += 10;
+                    document.getElementById('score').textContent = score;
+                }
+            }
+
+            for (let i = bonuses.length - 1; i >= 0; i--) {
+                let b = bonuses[i];
+                b.y += b.speed;
+
+                if (checkCircleCollision(player, b)) {
+                    createParticles(b.x, b.y, b.color, 15);
+                    playSound('coin');
+                    triggerHaptic('light');
+                    score += 25;
+                    saveData.coins += 1; // +1 монета в банк
+                    document.getElementById('score').textContent = score;
+                    document.getElementById('coins').textContent = saveData.coins;
+                    bonuses.splice(i, 1);
+                    continue;
+                }
+
+                if (b.y - b.radius > canvas.height) bonuses.splice(i, 1);
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.035;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function drawPlayer() {
+            const skin = getCurrentSkin();
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = skin.color;
+            ctx.fillStyle = skin.color;
+
+            const cx = player.x + player.width / 2;
+            const cy = player.y + player.height / 2;
+
+            ctx.beginPath();
+            if (skin.shape === 'circle') {
+                ctx.arc(cx, cy, player.width / 2, 0, Math.PI * 2);
+            } else if (skin.shape === 'diamond') {
+                ctx.moveTo(cx, player.y);
+                ctx.lineTo(player.x + player.width, cy);
+                ctx.lineTo(cx, player.y + player.height);
+                ctx.lineTo(player.x, cy);
+                ctx.closePath();
+            } else if (skin.shape === 'triangle') {
+                ctx.moveTo(cx, player.y);
+                ctx.lineTo(player.x + player.width, player.y + player.height);
+                ctx.lineTo(player.x, player.y + player.height);
+                ctx.closePath();
+            } else {
+                ctx.rect(player.x, player.y, player.width, player.height);
+            }
+            ctx.fill();
+        }
+
+        function draw() {
+            ctx.fillStyle = 'rgba(19, 19, 29, 0.45)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (isPlaying) drawPlayer();
+
+            enemies.forEach(e => {
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = e.color;
+                ctx.fillStyle = e.color;
+                ctx.fillRect(e.x, e.y, e.width, e.height);
+            });
+
+            bonuses.forEach(b => {
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = b.color;
+                ctx.fillStyle = b.color;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            particles.forEach(p => {
+                ctx.shadowBlur = 0;
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+                ctx.globalAlpha = 1;
+            });
+
+            ctx.shadowBlur = 0;
+        }
+
+        function startGame() {
+            initAudio();
+            shopModal.style.display = 'none';
+            overlay.style.display = 'none';
+            document.getElementById('shop-btn').style.opacity = '0.4';
+            
+            score = 0;
+            gameSpeed = 4.5;
+            frameCount = 0;
+            enemies = [];
+            bonuses = [];
+            particles = [];
+            player.x = canvas.width / 2 - player.width / 2;
+            player.y = canvas.height - 80;
+            isPlaying = true;
+            document.getElementById('score').textContent = '0';
+        }
+
+        function endGame() {
+            isPlaying = false;
+            playSound('explosion');
+            triggerHaptic('error');
+            document.getElementById('shop-btn').style.opacity = '1';
+
+            if (score > saveData.bestScore) {
+                saveData.bestScore = score;
+            }
+            saveProgress();
+
+            document.getElementById('overlay-title').textContent = 'ИГРА ОКОНЧЕНА';
+            document.getElementById('overlay-title').style.color = '#ff0055';
+            document.getElementById('overlay-subtitle').textContent = `Набрано очков: ${score}`;
+            document.getElementById('play-btn').textContent = 'ИГРАТЬ СНОВА';
+            overlay.style.display = 'flex';
+        }
+
+        document.getElementById('play-btn').addEventListener('click', startGame);
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
